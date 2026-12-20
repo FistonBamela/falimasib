@@ -826,6 +826,33 @@ window.CLOUD = {
   });
 })();
 </script>
+<style id="factcss">
+#fact{position:fixed;inset:0;z-index:300;background:#fff;overflow:auto;display:flex;align-items:center;justify-content:center;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));font-family:Montserrat,system-ui,sans-serif;color:#111110}
+#fact[hidden]{display:none}
+#fact::before{content:"";position:absolute;inset:0;background:radial-gradient(rgba(17,17,16,.16) 1px,transparent 1.5px) 0 0/22px 22px;-webkit-mask:radial-gradient(ellipse 70% 70% at 50% 45%,#000,transparent 80%);mask:radial-gradient(ellipse 70% 70% at 50% 45%,#000,transparent 80%);pointer-events:none}
+.fx{position:relative;width:min(100%,760px)}
+.fx .kick{display:inline-flex;align-items:center;gap:8px;font:700 11px/1 Montserrat;letter-spacing:.14em;text-transform:uppercase;color:#7a5f00}
+.fx .kick::before{content:"";width:8px;height:8px;border-radius:50%;background:#ffd60a}
+.fx h2{font:800 clamp(30px,6vw,46px)/1.05 Montserrat;margin:14px 0 8px;letter-spacing:-.02em}
+.fx p.sub{margin:0 0 26px;color:#5b5b55;font-weight:500;font-size:15px}
+.fx .two{display:grid;gap:16px;grid-template-columns:1fr 1fr}
+@media(max-width:640px){.fx .two{grid-template-columns:1fr}}
+.fx a.card{position:relative;display:flex;flex-direction:column;gap:10px;padding:24px;border-radius:24px;text-decoration:none;color:inherit;overflow:hidden;
+background:rgba(255,255,255,.7);-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);border:1px solid #e8e8e2;box-shadow:inset 0 1px 0 #fff,0 18px 40px -26px rgba(17,17,16,.35);transition:transform .25s,box-shadow .25s,border-color .25s}
+.fx a.card:hover,.fx a.card:focus-visible{transform:translateY(-4px);border-color:#111110;box-shadow:inset 0 1px 0 #fff,0 26px 48px -26px rgba(17,17,16,.45)}
+.fx a.card:active{transform:scale(.98)}
+.fx .ic{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;font:800 20px Montserrat}
+.fx .g .ic{background:#1d2a7a;color:#fff} .fx .b .ic{background:linear-gradient(135deg,#0f6db3,#e10a1d);color:#fff}
+.fx h3{margin:6px 0 0;font:800 22px/1.15 Montserrat}
+.fx .card p{margin:0;color:#5b5b55;font-weight:500;font-size:14px;line-height:1.5}
+.fx .go{margin-top:auto;padding-top:10px;font:700 14px Montserrat;display:flex;align-items:center;gap:8px}
+.fx .go::after{content:"→";display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#111110;color:#ffd60a;transition:transform .25s}
+.fx a.card:hover .go::after{transform:translateX(4px)}
+.fx .top2{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}
+.fx button.fxclose{all:unset;box-sizing:border-box;white-space:nowrap;font:700 13px Montserrat,sans-serif;border:1px solid #e8e8e2;background:rgba(255,255,255,.8);border-radius:99px;padding:9px 16px;cursor:pointer;color:#111110;width:auto;height:auto;position:static}
+.fx button.fxclose:hover{border-color:#111110}
+.fx .note{margin:20px 0 0;font-size:12.5px;color:#7b7b73;font-weight:500}
+</style>
 </head>
 <body class="">
 <header class="top" id="top">
@@ -2402,5 +2429,22 @@ window.__REMOTE.then(function (r) { boot(r.data, r.state); });
     addEventListener("scroll",up,{passive:true}); up();
   }
 })();
+</script>
+<div id="fact" hidden role="dialog" aria-label="Facturation">
+<div class="fx">
+<div class="top2"><span class="kick">Outils</span><button class="fxclose" type="button" id="factX">Fermer ✕</button></div>
+<h2>Facturation</h2>
+<p class="sub">Choisis l'activité pour créer une facture, une proforma ou un rapport.</p>
+<div class="two">
+<a class="card g" href="glory-facturation.html"><span class="ic">GT</span><h3>Glory Travel</h3><p>Billets d'avion et transfert de colis : factures, proformas, pénalités et rapports de ventes.</p><span class="go">Ouvrir</span></a>
+<a class="card b" href="bstrategie-facturation.html"><span class="ic">bS</span><h3>bStratégie web</h3><p>Services digitaux et projets : factures et proformas, avec rapports journaliers, hebdomadaires et mensuels.</p><span class="go">Ouvrir</span></a>
+</div>
+<p class="note">Les documents sont enregistrés sur cet appareil. Pour les retrouver partout, utilise le bouton « ☁ Google Sheets » en haut de chaque outil.</p>
+</div></div>
+<script>
+(function(){var el=document.getElementById("fact");if(!el)return;
+function chk(){var on=(location.hash||"").toLowerCase()==="#facture";el.hidden=!on;document.documentElement.style.overflow=on?"hidden":"";if(on)document.title="Facturation · Fiston Bamela";}
+document.getElementById("factX").onclick=function(){history.replaceState(null,"",location.pathname+location.search);chk();};
+window.addEventListener("hashchange",chk);chk();})();
 </script>
 </body></html>
