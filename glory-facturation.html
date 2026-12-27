@@ -57,6 +57,10 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--red); outl
 .line .foot{grid-column:1/-1; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap}
 .line .sum{font-weight:600; font-variant-numeric:tabular-nums}
 .line.cancel{border-color:var(--red)}
+.line .full{grid-column:1/-1}
+.trip{grid-column:1/-1; display:grid; gap:8px; grid-template-columns:repeat(2,minmax(0,1fr)); border-top:1px dashed var(--line); padding-top:8px}
+.trip > b{grid-column:1/-1; font-size:12px}
+.trip.cancel{border-left:3px solid var(--red); padding-left:8px}
 .chk{flex-direction:row; align-items:center; gap:6px; color:var(--ink); font-size:13px}
 .chk input{width:auto}
 .btn{font:inherit; font-weight:600; border-radius:9px; padding:10px 14px; border:1px solid var(--line); background:var(--panel); color:var(--ink); cursor:pointer}
@@ -164,7 +168,7 @@ details[open] summary{margin-bottom:12px}
 .doc .cls{display:inline-block; font-size:10px; font-weight:700; padding:2px 8px; border-radius:20px; background:#E9ECF8; color:#1D2A7A}
 .doc .cls.bus{background:#1D2A7A; color:#fff}
 .doc .cls.pro{background:#D63A2F; color:#fff}
-.doc tr.x td{color:#9AA0BC} .doc tr.x .ds, .doc tr.x .strike{text-decoration:line-through}
+.doc tr.pax td{background:#EEF0F8} .doc tr.x td{color:#9AA0BC} .doc tr.x .ds, .doc tr.x .strike{text-decoration:line-through}
 .doc .xtag{display:inline-block; margin-left:6px; font-size:9.5px; font-weight:700; color:#D63A2F; border:1px solid #D63A2F; border-radius:3px; padding:0 4px}
 .doc .sect{font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; font-weight:700; color:#D63A2F; margin:0 0 6px}
 .doc .pen thead th{background:#D63A2F}
@@ -419,12 +423,14 @@ const sample = () => ({
   type:'FAC', num:'', date: today(), cur:'USD', val:7, sign:true,
   cName:'Jean-Pierre Mumbere', cComp:'ONG Espoir Ituri', cTel:'',
   lines:[
-    {id:uid++, prod:'Billet d\'avion', det:'Bunia → Kinshasa, aller simple, 15/12/2026', cls:'Économique', qty:2, pu:350, x:false},
-    {id:uid++, prod:'Billet d\'avion', det:'Kinshasa → Bunia, retour, 05/01/2027', cls:'Business', qty:1, pu:620, x:false},
-    {id:uid++, prod:'Billet d\'avion', det:'Bunia → Kisangani, 10/12/2026', cls:'Économique', qty:1, pu:180, x:true},
+    {id:uid++, prod:'Billet d\'avion', det:'', cls:'Économique', qty:1, pu:0, x:false, pax:'Jean-Pierre Mumbere', trips:[
+      {id:uid++, from:'Kinshasa', to:'Kisangani', date:'', ar:false, pu:250, x:false},
+      {id:uid++, from:'Kisangani', to:'Beni', date:'', ar:false, pu:180, x:false},
+      {id:uid++, from:'Beni', to:'Isiro', date:'', ar:false, pu:150, x:false}
+    ]},
     {id:uid++, prod:'Transfert de colis', det:'Bunia → Kisangani, 15 kg', cls:'', qty:15, pu:3, x:false}
   ],
-  pens:[ {id:uid++, mot:'Billet annulé', det:'Bunia → Kisangani du 10/12/2026', amt:40} ],
+  pens:[],
   paid:500, mode:'M-Pesa', example:true, mark: markDefault()
 });
 let S = sample();
@@ -491,7 +497,13 @@ function enLettres(amount, cur){
 }
 
 /* ---------- calculs ---------- */
-const lineTot = l => l.x ? 0 : (Number(l.qty)||0)*(Number(l.pu)||0);
+const hasTrips = l => l.prod==='Billet d\'avion' && Array.isArray(l.trips);
+const lineTot = l => hasTrips(l) ? l.trips.reduce((a,t)=>a+(t.x?0:Number(t.pu)||0),0) : (l.x ? 0 : (Number(l.qty)||0)*(Number(l.pu)||0));
+const newTrip = (from, to, pu) => ({id:uid++, from:from||'', to:to||'', date:'', ar:false, pu:pu||0, x:false});
+const newBillet = () => ({id:uid++, prod:'Billet d\'avion', det:'', cls:'Économique', qty:1, pu:0, x:false, pax:'', trips:[newTrip()]});
+const tripRoute = t => (t.from||'Départ') + (t.ar?' ⇄ ':' → ') + (t.to||'Destination');
+const tripText = t => tripRoute(t) + (t.ar?', aller-retour':', aller simple') + (t.date?', '+fdate(t.date):'');
+const cancelledCount = l => hasTrips(l) ? l.trips.filter(t=>t.x).length : (l.x?1:0);
 function totalsOf(D){
   const sub = D.lines.reduce((a,l)=>a+lineTot(l),0);
   const pen = D.pens.reduce((a,p)=>a+(Number(p.amt)||0),0);
@@ -538,7 +550,17 @@ const FOOT = () => `<div class="ft"><span><b>Billets d'avion</b> · <b>Transfert
 /* ---------- rendu facture ---------- */
 function renderDoc(){
   const t = totals(), pro = S.type==='PRO', cur = S.cur;
-  const rows = S.lines.map((l,i)=>`
+  const rows = S.lines.map((l,i)=> hasTrips(l) ? `
+    <tr class="pax"><td class="c">${i+1}</td><td colspan="4"><div class="ds">${esc(l.prod)}${l.pax?' : '+esc(l.pax):''}</div></td><td class="r"><strong>${money(lineTot(l),cur)}</strong></td></tr>` +
+    l.trips.map(t=>`
+    <tr class="${t.x?'x':''}">
+      <td></td>
+      <td><div class="strike">${esc(tripRoute(t))}${t.x?'<span class="xtag">ANNULÉ</span>':''}</div><div class="dd">${t.ar?'Aller-retour':'Aller simple'}${t.date?' · '+fdate(t.date):''}</div></td>
+      <td class="c"><span class="cls ${l.cls==='Business'?'bus':''}">${esc(l.cls||'Économique')}</span></td>
+      <td class="c strike">1</td>
+      <td class="r strike">${money(t.pu,cur)}</td>
+      <td class="r strike">${money(t.pu,cur)}</td>
+    </tr>`).join('') : `
     <tr class="${l.x?'x':''}">
       <td class="c">${i+1}</td>
       <td><div class="ds">${esc(l.prod)}${l.x?'<span class="xtag">ANNULÉ</span>':''}</div><div class="dd">${esc(l.det)}</div></td>
@@ -587,7 +609,7 @@ function renderDoc(){
         </div>
       </div>
       ${pro ? `<div class="note">Proforma valable ${esc(S.val)} jours, jusqu'au ${fdate(addDays(S.date,S.val))}. Tarifs sous réserve de disponibilité des places auprès de la compagnie.<br>Ce document n'est pas une facture.</div>`
-            : (S.pens.length || S.lines.some(l=>l.x) ? `<div class="note">Les billets annulés sont barrés et ne sont pas facturés. Les pénalités d'annulation sont à la charge du client.</div>` : '')}
+            : (S.pens.length || S.lines.some(cancelledCount) ? `<div class="note">Les billets annulés sont barrés et ne sont pas facturés. Les pénalités d'annulation sont à la charge du client.</div>` : '')}
       ${sigBlock(S)}
     </div>
     ${FOOT()}`;
@@ -610,7 +632,26 @@ const MOTIFS = ['Billet annulé','Changement de date','Absence à l\'embarquemen
 const opt = (arr, v) => arr.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('');
 
 function renderLines(){
-  $('lines').innerHTML = S.lines.map(l=>{
+  const cities = ['Kinshasa','Kisangani','Bunia','Beni','Butembo','Goma','Isiro','Lubumbashi','Bukavu','Kindu','Mbandaka','Kananga','Mbuji-Mayi','Kalemie','Entebbe'];
+  const list = `<datalist id="cities">${cities.map(c=>`<option value="${c}">`).join('')}</datalist>`;
+  $('lines').innerHTML = list + S.lines.map(l=>{
+    if(hasTrips(l)) return `<div class="line" data-id="${l.id}">
+      <label class="full">Produit<select id="p${l.id}" data-k="prod">${opt(PRODS,l.prod)}</select></label>
+      <label class="two">Nom du passager<input id="n${l.id}" data-k="pax" value="${esc(l.pax)}" placeholder="Ex. Jean-Pierre Mumbere" autocomplete="off"></label>
+      <label>Classe<select id="c${l.id}" data-k="cls">${opt(['Économique','Business'],l.cls||'Économique')}</select></label>
+      ${l.trips.map((t,i)=>`<div class="trip ${t.x?'cancel':''}" data-tid="${t.id}">
+        <b>Trajet ${i+1}</b>
+        <label>De<input id="tf${t.id}" data-t="from" list="cities" value="${esc(t.from)}" placeholder="Ex. Kinshasa"></label>
+        <label>À<input id="tt${t.id}" data-t="to" list="cities" value="${esc(t.to)}" placeholder="Ex. Kisangani"></label>
+        <label>Type<select id="ta${t.id}" data-t="ar"><option value="">Aller simple</option><option value="1" ${t.ar?'selected':''}>Aller-retour</option></select></label>
+        <label>Prix<input id="tp${t.id}" data-t="pu" type="number" inputmode="decimal" min="0" step="0.01" value="${t.pu||''}" placeholder="0"></label>
+        <label class="full">Date du voyage (facultatif)<input id="td${t.id}" data-t="date" type="date" value="${esc(t.date)}"></label>
+        <div class="foot"><label class="chk"><input id="tx${t.id}" type="checkbox" data-t="x" ${t.x?'checked':''}> Billet annulé</label>
+        ${l.trips.length>1?`<button type="button" class="btn del" data-tdel="${t.id}">Retirer ce trajet</button>`:''}</div>
+      </div>`).join('')}
+      <button type="button" class="btn add full" data-tadd="${l.id}">+ Ajouter un trajet</button>
+      <div class="foot"><span>Total passager</span><span class="sum" id="s${l.id}"></span>
+        <button type="button" class="btn del" data-del="${l.id}">Retirer</button></div></div>`;
     const bil = l.prod==='Billet d\'avion';
     return `<div class="line ${l.x?'cancel':''}" data-id="${l.id}">
       <label class="full">Produit<select id="p${l.id}" data-k="prod">${opt(PRODS,l.prod)}</select></label>
@@ -635,7 +676,7 @@ function renderPens(){
     </div>`).join('');
 }
 function updateSums(){
-  S.lines.forEach(l=>{ const el=$('s'+l.id); if(el) el.textContent = l.x ? 'Non facturé' : money(lineTot(l), S.cur); });
+  S.lines.forEach(l=>{ const el=$('s'+l.id); if(el) el.textContent = l.x && !hasTrips(l) ? 'Non facturé' : money(lineTot(l), S.cur); });
 }
 function fillForm(){
   $('num').value=S.num; $('date').value=S.date; $('cur').value=S.cur; $('val').value=S.val;
@@ -713,18 +754,33 @@ Object.entries(agMap).forEach(([id,k])=>{
 
 $('lines').addEventListener('input', e=>{
   const box = e.target.closest('[data-id]'); if(!box) return;
-  const l = S.lines.find(x=>x.id==box.dataset.id); const k = e.target.dataset.k; if(!l||!k) return;
+  const l = S.lines.find(x=>x.id==box.dataset.id); if(!l) return;
+  const tk = e.target.dataset.t;
+  if(tk){
+    const row = e.target.closest('[data-tid]'), t = l.trips.find(x=>x.id==row.dataset.tid); if(!t) return;
+    t[tk] = tk==='x' ? e.target.checked : tk==='ar' ? !!e.target.value : e.target.value;
+    if(tk==='x') row.classList.toggle('cancel', t.x);
+    updateSums(); renderDoc(); return;
+  }
+  const k = e.target.dataset.k; if(!k) return;
   l[k] = e.target.type==='checkbox' ? e.target.checked : e.target.value;
-  if(k==='prod'){ if(l.prod==='Billet d\'avion' && !l.cls) l.cls='Économique'; if(l.prod!=='Billet d\'avion') l.x=false; renderLines(); }
+  if(k==='prod'){ if(l.prod==='Billet d\'avion' && !l.cls) l.cls='Économique'; if(l.prod!=='Billet d\'avion'){ l.x=false; if(l.trips){ l.det=l.trips.filter(t=>t.from||t.to).map(tripText).join(' ; '); l.qty=1; l.pu=l.trips.reduce((a,t)=>a+(t.x?0:Number(t.pu)||0),0); delete l.trips; delete l.pax; } } else if(!l.trips){ l.pax=''; l.trips=[newTrip('','',(Number(l.qty)||0)*(Number(l.pu)||0))]; l.x=false; } renderLines(); }
   else if(k==='x'){ box.classList.toggle('cancel', l.x); updateSums(); }
   else updateSums();
   renderDoc();
 });
 $('lines').addEventListener('click', e=>{
+  const add = e.target.dataset.tadd, tdel = e.target.dataset.tdel;
+  if(add){
+    const l = S.lines.find(x=>x.id==add), p = l.trips[l.trips.length-1];
+    const t = newTrip(p ? (p.ar ? p.from : p.to) : ''); l.trips.push(t);
+    renderLines(); renderDoc(); $((t.from?'tt':'tf')+t.id).focus(); return;
+  }
+  if(tdel){ S.lines.forEach(l=>{ if(l.trips) l.trips = l.trips.filter(t=>t.id!=tdel); }); renderLines(); renderDoc(); return; }
   const id = e.target.dataset.del; if(!id) return;
   S.lines = S.lines.filter(l=>l.id!=id); renderLines(); renderDoc();
 });
-$('addLine').onclick = ()=>{ S.lines.push({id:uid++, prod:'Billet d\'avion', det:'', cls:'Économique', qty:1, pu:0, x:false}); renderLines(); renderDoc(); };
+$('addLine').onclick = ()=>{ S.lines.push(newBillet()); renderLines(); renderDoc(); };
 $('pens').addEventListener('input', e=>{
   const box = e.target.closest('[data-pid]'); if(!box) return;
   const p = S.pens.find(x=>x.id==box.dataset.pid); const k=e.target.dataset.k; if(!p||!k) return;
@@ -822,7 +878,7 @@ function renderHist(){
 function openHist(i){
   const d = store.get('gt_hist', [])[i]; if(!d) return;
   S = JSON.parse(JSON.stringify(d.data)); S.example=false; if(S.sign===undefined) S.sign=true; if(!S.mark) S.mark=markDefault();
-  S.lines.concat(S.pens).forEach(x=>{ uid = Math.max(uid, x.id+1); });
+  S.lines.concat(S.pens, ...S.lines.map(l=>l.trips||[])).forEach(x=>{ uid = Math.max(uid, x.id+1); });
   fillForm(); window.scrollTo({top:0, behavior:'smooth'}); toast(`${d.num} ouvert pour modification`);
 }
 $('histBody').addEventListener('click', e=>{
@@ -851,7 +907,7 @@ $('bSave').onclick = ()=>{
 $('bNew').onclick = ()=>{
   const type = S.type;
   S = {type, num:nextNum(type), date:today(), cur:S.cur, val:7, sign:true, cName:'', cComp:'', cTel:'',
-       lines:[{id:uid++, prod:'Billet d\'avion', det:'', cls:'Économique', qty:1, pu:0, x:false}], pens:[], paid:0, mode:'Espèces', example:false, mark: markDefault()};
+       lines:[newBillet()], pens:[], paid:0, mode:'Espèces', example:false, mark: markDefault()};
   fillForm(); toast('Nouveau document prêt');
 };
 
@@ -901,6 +957,7 @@ function aggregate(){
       const add=(k,v)=>{ o[k][c]=(o[k][c]||0)+v; };
       add('sub',x.sub); add('pen',x.pen); add('tot',x.tot); add('paid',x.paid); add('due',x.due);
       D.lines.forEach(l=>{ const q=Number(l.qty)||0;
+        if(hasTrips(l)){ l.trips.forEach(t=>{ if(t.x) o.ann++; else if(l.cls==='Business') o.bus++; else o.eco++; }); return; }
         if(l.prod==='Billet d\'avion'){ if(l.x) o.ann+=q; else if(l.cls==='Business') o.bus+=q; else o.eco+=q; }
         else if(l.prod==='Transfert de colis' && !l.x) o.colis+=q; });
       o.nPen += D.pens.length;
@@ -914,7 +971,7 @@ function renderReport(){
   const perName = {day:'JOURNALIER', week:'HEBDOMADAIRE', month:'MENSUEL'}[R.per];
   const docName = {FAC:'Factures', PRO:'Proformas', ALL:'Factures et proformas'}[R.doc];
   const rows = shown.map(r=>{ const x=totalsOf(r.data), c=r.data.cur, pr=r.type==='PRO';
-    const ann = r.data.lines.filter(l=>l.x).length;
+    const ann = r.data.lines.reduce((a,l)=>a+cancelledCount(l),0);
     return `<tr><td>${fdate(r.date)}</td><td class="nw"><span class="cls ${pr?'pro':'bus'}">${pr?'PRO':'FAC'}</span> ${esc(r.num)}</td>
       <td><div class="ds">${esc(r.cName)}</div>${ann?`<div class="dd">${ann} billet${ann>1?'s':''} annulé${ann>1?'s':''}</div>`:''}</td>
       <td class="r">${money(x.sub,c)}</td><td class="r">${x.pen?money(x.pen,c):'—'}</td><td class="r"><strong>${money(x.tot,c)}</strong></td>
@@ -1146,7 +1203,7 @@ if(document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
   var cfg=function(){var c=rawGet(CFG,null);return c&&c.url&&c.code?c:null};
   var key=function(r){return ENT+"|"+r.type+"|"+r.num};
   function lines(rec){
-    return (rec.data.lines||[]).map(function(l){ return l.prod+(l.det?" : "+l.det:"")+" x"+l.qty+" a "+l.pu+(l.x?" (annulé)":""); }).join("\n");
+    return (rec.data.lines||[]).map(function(l){ if(hasTrips(l)) return l.prod+(l.pax?" : "+l.pax:"")+"\n"+l.trips.map(function(t){ return "  - "+tripText(t)+" a "+(t.pu||0)+(t.x?" (annulé)":""); }).join("\n"); return l.prod+(l.det?" : "+l.det:"")+" x"+l.qty+" a "+l.pu+(l.x?" (annulé)":""); }).join("\n");
   }
   function row(rec){
     var t={}; try{ t=totalsOf(rec.data); }catch(e){}
