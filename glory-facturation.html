@@ -208,6 +208,12 @@ details[open] summary{margin-bottom:12px}
 .doc .stats small{display:block; font-size:9.5px; text-transform:uppercase; letter-spacing:.1em; color:#6A7092}
 .doc .stats b{font-size:18px; color:#1D2A7A}
 .doc tfoot td{padding:9px 10px; font-weight:700; background:#EEF0F8; border-top:2px solid #1D2A7A}
+.doc.compact .in{padding-top:18px; padding-bottom:8px; gap:10px}
+.doc.compact tbody td{padding:4px 10px}
+.doc.compact thead th{padding:6px 10px}
+.doc.compact td .dd{display:inline; margin-left:8px; font-size:11px}
+.doc.compact td .ds + .dd{display:inline}
+.doc.compact td .strike{display:inline}
 .doc .empty{padding:30px; text-align:center; color:#6A7092; border:1px dashed #C9CDE2; border-radius:8px}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 .back{font:600 12.5px var(--f-ui);color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:99px;padding:6px 12px;white-space:nowrap}.back:hover{border-color:var(--navy);color:var(--ink)}
@@ -1095,6 +1101,8 @@ async function buildPages(src){
     host.appendChild(fw);
     const fc = await snap(fw);
     host.innerHTML=''; host.appendChild(node);
+    const oneMax = (1123 - 10 - 8) - fc.height*794/fc.width;
+    if(node.scrollHeight > oneMax) node.classList.add('compact');
     const top = node.getBoundingClientRect().top, H = node.scrollHeight;
     const brk = new Set([H]);
     node.querySelectorAll('.in > *, tr, .rbox').forEach(el=>{ const r=el.getBoundingClientRect(); brk.add(Math.round(r.top-top)); brk.add(Math.round(r.bottom-top)); });
@@ -1103,31 +1111,33 @@ async function buildPages(src){
     const k = cc.width/794;                       // pixels du rendu par px CSS
     const PW = 794*SC, PH = 1123*SC, BAND = 10*SC, TOPN = 26*SC, GAP = 8*SC;
     const fh = Math.round(fc.height * PW / fc.width);
-    const avail1 = (PH - BAND - fh - GAP)/SC, availN = (PH - TOPN - fh - GAP)/SC;   // en px CSS
+    const avail1 = (PH - BAND - fh - GAP)/SC;    // place sur une page avec la barre du bas
+    const full1 = (PH - BAND - GAP)/SC, fullN = (PH - TOPN - GAP)/SC, lastN = (PH - TOPN - fh - GAP)/SC;
     const newPage = ()=>{
       const c = document.createElement('canvas'); c.width=PW; c.height=PH;
       const x = c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,PW,PH);
       x.fillStyle='#D63A2F'; x.fillRect(0,0,Math.round(PW*0.3),BAND);
       x.fillStyle='#1D2A7A'; x.fillRect(Math.round(PW*0.3),0,PW-Math.round(PW*0.3),BAND);
-      x.drawImage(fc, 0, PH-fh, PW, fh);
-      return {c, x};
+      return {c, x, foot:()=>x.drawImage(fc, 0, PH-fh, PW, fh)};
     };
     const pages = [];
-    if(H <= avail1*1.15){
+    if(H <= avail1*1.45){
       const s = Math.min(1, avail1/H);
-      const {c,x} = newPage();
+      const {c,x,foot} = newPage();
       const dw = PW*s, dh = H*SC*s;
       x.drawImage(cc, 0, 0, cc.width, H*k, (PW-dw)/2, BAND, dw, dh);
-      pages.push(c);
+      foot(); pages.push(c);
     } else {
       let y = 0, first = true;
       while(H - y > 4){
-        const room = first ? avail1 : availN;
-        let b = H <= y + room ? H : 0;
-        if(!b){ for(const v of breaks){ if(v > y+60 && v <= y+room) b = v; } }
-        if(!b) b = Math.min(H, y+room);
-        const {c,x} = newPage();
+        const last = H - y <= (first ? avail1 : lastN);
+        const room = first ? full1 : fullN;
+        let b = last ? H : 0;
+        if(!b){ for(const v of breaks){ if(v > y+60 && v <= y+room && v < H) b = v; } }
+        if(!b) b = Math.min(H-60, y+room);
+        const {c,x,foot} = newPage();
         x.drawImage(cc, 0, y*k, cc.width, (b-y)*k, 0, first?BAND:TOPN, PW, (b-y)*SC);
+        if(last) foot();
         pages.push(c); y = b; first = false;
       }
     }
