@@ -168,6 +168,10 @@ details[open] summary{margin-bottom:12px}
 .doc .cls{display:inline-block; font-size:10px; font-weight:700; padding:2px 8px; border-radius:20px; background:#E9ECF8; color:#1D2A7A}
 .doc .cls.bus{background:#1D2A7A; color:#fff}
 .doc .cls.pro{background:#D63A2F; color:#fff}
+.doc .ttl h3 .sous{display:inline-block; margin-top:6px; font-size:16px; letter-spacing:.5px; color:#1D2A7A}
+.doc .objet{font-weight:700; color:#1D2A7A; text-align:center; font-size:13px; line-height:1.4}
+.doc tbody tr.st td{font-weight:700; font-style:italic; background:#F4F5FB}
+.doc tbody tr.tg td{font-weight:700; background:#E3E7F6; border-top:2px solid #1D2A7A}
 .doc tr.pax td{background:#EEF0F8} .doc tr.x td{color:#9AA0BC} .doc tr.x .ds, .doc tr.x .strike{text-decoration:line-through}
 .doc .xtag{display:inline-block; margin-left:6px; font-size:9.5px; font-weight:700; color:#D63A2F; border:1px solid #D63A2F; border-radius:3px; padding:0 4px}
 .doc .sect{font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; font-weight:700; color:#D63A2F; margin:0 0 6px}
@@ -269,6 +273,7 @@ details[open] summary{margin-bottom:12px}
         <label class="full">Nom du client<input id="cName" placeholder="Ex. Jean-Pierre Mumbere"></label>
         <label>Entreprise (facultatif)<input id="cComp" placeholder="Ex. ONG Espoir Ituri"></label>
         <label>Téléphone (facultatif)<input id="cTel" inputmode="tel" placeholder="Ex. 0812345678"></label>
+        <label class="full">Objet / mission (facultatif)<input id="objet" placeholder="Ex. Mission de coaching en Ituri et au Nord-Kivu"></label>
       </div>
     </div>
 
@@ -504,7 +509,14 @@ function enLettres(amount, cur){
 
 /* ---------- calculs ---------- */
 const hasTrips = l => l.prod==='Billet d\'avion' && Array.isArray(l.trips);
-const lineTot = l => hasTrips(l) ? l.trips.reduce((a,t)=>a+(t.x?0:Number(t.pu)||0),0) : (l.x ? 0 : (Number(l.qty)||0)*(Number(l.pu)||0));
+const hasAxes = l => l.prod==='Location véhicule' && Array.isArray(l.axes);
+const axeTot = a => (Number(a.days)||0)*(Number(a.pu)||0);
+const newAxe = (pu, from) => ({id:uid++, axe:'', from:from||'', to:'', days:1, pu:pu||0});
+const periode = (d1,d2) => { if(!d1 && !d2) return ''; if(!d1||!d2||d1===d2) return 'Le '+fdate(d1||d2); return 'Du '+(d1.slice(0,4)===d2.slice(0,4)?fdate(d1).slice(0,5):fdate(d1))+' au '+fdate(d2); };
+const periodeDe = list => { const d=list.flatMap(a=>[a.from,a.to]).filter(Boolean).sort(); return d.length?periode(d[0],d[d.length-1]):''; };
+const infoVeh = l => [l.marque, l.chauf==='non'?'Sans chauffeur':'Avec chauffeur'].filter(Boolean).join(' · ');
+const jours = list => list.reduce((n,a)=>n+(Number(a.days)||0),0);
+const lineTot = l => hasAxes(l) ? l.axes.reduce((n,a)=>n+axeTot(a),0) : hasTrips(l) ? l.trips.reduce((a,t)=>a+(t.x?0:Number(t.pu)||0),0) : (l.x ? 0 : (Number(l.qty)||0)*(Number(l.pu)||0));
 const newTrip = (from, to, pu) => ({id:uid++, from:from||'', to:to||'', air:'', date:'', ar:false, pu:pu||0, x:false});
 const newBillet = () => ({id:uid++, prod:'Billet d\'avion', det:'', cls:'Économique', qty:1, pu:0, x:false, pax:'', trips:[newTrip()]});
 const tripRoute = t => (t.from||'Départ') + (t.ar?' ⇄ ':' → ') + (t.to||'Destination');
@@ -551,12 +563,22 @@ function headBlock(titleHtml, metaHtml, cls){
     </div>`;
 }
 const nowStr = () => { const d=new Date(), p=n=>String(n).padStart(2,'0'); return `${p(d.getDate())}/${p(d.getMonth()+1)}/${d.getFullYear()} à ${p(d.getHours())}:${p(d.getMinutes())}`; };
-const FOOT = () => `<div class="ft"><span><b>Billets d'avion</b> · <b>Transfert de colis</b> partout en RDC · Tél. ${esc(agency.tel)}</span><span>Édité le <span class="ft-time">${nowStr()}</span></span></div>`;
+const FOOT = () => `<div class="ft"><span><b>Billets d'avion</b> · <b>Transfert de colis</b> · <b>Location de véhicules</b> · Tél. ${esc(agency.tel)}</span><span>Édité le <span class="ft-time">${nowStr()}</span></span></div>`;
 
 /* ---------- rendu facture ---------- */
 function renderDoc(){
   const t = totals(), pro = S.type==='PRO', cur = S.cur;
-  const rows = S.lines.map((l,i)=> hasTrips(l) ? `
+  const others = S.lines.filter(l=>!hasAxes(l)), loc = S.lines.filter(hasAxes), allAxes = loc.flatMap(l=>l.axes);
+  const locTable = loc.length ? `
+    <div>
+      <p class="sect">Location de véhicule</p>
+      <table class="loc"><thead><tr><th>Axe</th><th class="c" style="width:80px">Nbre jours</th><th style="width:200px">Période</th><th class="r" style="width:210px">Montant</th></tr></thead>
+      <tbody>${loc.map(l=>`<tr class="pax"><td colspan="4">${l.etape?`<div class="ds">${esc(l.etape)}</div>`:''}<div class="${l.etape?'dd':'ds'}">${esc(infoVeh(l))}</div></td></tr>` +
+        l.axes.map(a=>`<tr><td>${esc(a.axe)||'—'}</td><td class="c">${esc(a.days)}</td><td>${periode(a.from,a.to)}</td><td class="r">${money(a.pu,cur)} × ${esc(a.days)} = <strong>${money(axeTot(a),cur)}</strong></td></tr>`).join('') +
+        (loc.length>1||l.etape?`<tr class="st"><td>Sous-total</td><td class="c">${jours(l.axes)}</td><td>${periodeDe(l.axes)}</td><td class="r">${money(lineTot(l),cur)}</td></tr>`:'')).join('')}
+        <tr class="tg"><td>Total général</td><td class="c">${jours(allAxes)}</td><td>${periodeDe(allAxes)}</td><td class="r">${money(loc.reduce((n,l)=>n+lineTot(l),0),cur)}</td></tr></tbody></table>
+    </div>` : '';
+  const rows = others.map((l,i)=> hasTrips(l) ? `
     <tr class="pax"><td class="c">${i+1}</td><td colspan="4"><div class="ds">${esc(l.prod)}${l.pax?' : '+esc(l.pax):''}</div></td><td class="r"><strong>${money(lineTot(l),cur)}</strong></td></tr>` +
     l.trips.map(t=>`
     <tr class="${t.x?'x':''}">
@@ -585,7 +607,7 @@ function renderDoc(){
     <div class="band"></div>
     ${pro ? '<div class="wm">PROFORMA</div>' : ''}
     <div class="in">
-      ${headBlock(pro?'FACTURE<br>PROFORMA':'FACTURE',
+      ${headBlock((pro?'FACTURE<br>PROFORMA':'FACTURE') + (loc.length && !others.length ? '<br><span class="sous">LOCATION VÉHICULE</span>' : ''),
         `<span>N°</span><strong>${esc(S.num)}</strong><span>Date</span><strong>${fdate(S.date)}</strong>${pro ? `<span>Valable jusqu'au</span><strong>${fdate(addDays(S.date,S.val))}</strong>` : ''}`,
         pro?'pro':'')}
       <div class="cl">
@@ -599,11 +621,14 @@ function renderDoc(){
           <div class="s">Devise : <b>${cur==='USD'?'Dollar américain':'Franc congolais'}</b></div>
         </div>
       </div>
+      ${S.objet?`<div class="objet">${esc(S.objet)}</div>`:''}
+      ${others.length || !loc.length ? `
       <div>
         <p class="sect">Prestations</p>
         <table><thead><tr><th class="c" style="width:40px">N°</th><th>Désignation</th><th class="c" style="width:100px">Classe</th><th class="c" style="width:50px">Qté</th><th class="r" style="width:110px">Prix unit.</th><th class="r" style="width:120px">Montant</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="6" class="c dd">Aucune prestation</td></tr>'}</tbody></table>
-      </div>
+      </div>` : ''}
+      ${locTable}
       ${pens}
       <div class="tot">
         <div class="words">Arrêtée ${pro?'la présente proforma':'la présente facture'} à la somme de :<br><b>${enLettres(t.tot,cur)}</b>.</div>
@@ -633,7 +658,7 @@ function fit(){ fitOne($('pwrap'),$('scaler'),$('doc')); fitOne($('pwrap2'),$('s
 try{ const ro = new ResizeObserver(fit); ro.observe($('pwrap')); ro.observe($('pwrap2')); }catch(e){ addEventListener('resize', fit); }
 
 /* ---------- formulaire ---------- */
-const PRODS = ['Billet d\'avion','Transfert de colis','Autre service'];
+const PRODS = ['Billet d\'avion','Transfert de colis','Location véhicule','Autre service'];
 const MOTIFS = ['Billet annulé','Changement de date','Absence à l\'embarquement','Changement de nom','Autre'];
 const opt = (arr, v) => arr.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('');
 
@@ -642,6 +667,24 @@ function renderLines(){
   const airs = `<datalist id="airs">${['CAA','Air Congo','Ituri Airline','Air Kasaï','Dakota','Busybee','Mont Gabaon'].map(c=>`<option value="${c}">`).join('')}</datalist>`;
   const list = `<datalist id="cities">${cities.map(c=>`<option value="${c}">`).join('')}</datalist>`;
   $('lines').innerHTML = list + airs + S.lines.map(l=>{
+    if(hasAxes(l)) return `<div class="line" data-id="${l.id}">
+      <label class="full">Produit<select id="p${l.id}" data-k="prod">${opt(PRODS,l.prod)}</select></label>
+      <label class="two">Marque du véhicule<input id="mq${l.id}" data-k="marque" list="marques" value="${esc(l.marque||'')}" placeholder="Ex. Toyota Land Cruiser" autocomplete="off"></label>
+      <label>Chauffeur<select id="ch${l.id}" data-k="chauf"><option value="oui">Avec chauffeur</option><option value="non" ${l.chauf==='non'?'selected':''}>Sans chauffeur</option></select></label>
+      <datalist id="marques">${['Toyota Land Cruiser','Toyota Prado','Toyota Hilux','Toyota RAV4','Toyota Hiace','Nissan Patrol','Mitsubishi L200'].map(m=>`<option value="${m}">`).join('')}</datalist>
+      <label class="full">Étape (facultatif)<input id="et${l.id}" data-k="etape" value="${esc(l.etape||'')}" placeholder="Ex. Étape de l'Ituri"></label>
+      ${l.axes.map((a,i)=>`<div class="trip" data-aid="${a.id}">
+        <b>Axe ${i+1}</b>
+        <label class="full">Axe<input id="ax${a.id}" data-a="axe" value="${esc(a.axe)}" placeholder="Ex. Bunia - Mambasa"></label>
+        <label>Du<input id="af${a.id}" data-a="from" type="date" value="${esc(a.from)}"></label>
+        <label>Au<input id="at${a.id}" data-a="to" type="date" value="${esc(a.to)}"></label>
+        <label>Nbre de jours<input id="ad${a.id}" data-a="days" type="number" inputmode="numeric" min="0" step="1" value="${esc(a.days)}"></label>
+        <label>Prix par jour<input id="ap${a.id}" data-a="pu" type="number" inputmode="decimal" min="0" step="0.01" value="${a.pu||''}" placeholder="300"></label>
+        ${l.axes.length>1?`<div class="foot"><span></span><button type="button" class="btn del" data-adel="${a.id}">Retirer cet axe</button></div>`:''}
+      </div>`).join('')}
+      <button type="button" class="btn add full" data-aadd="${l.id}">+ Ajouter un axe</button>
+      <div class="foot"><span>Sous-total</span><span class="sum" id="s${l.id}"></span>
+        <button type="button" class="btn del" data-del="${l.id}">Retirer</button></div></div>`;
     if(hasTrips(l)) return `<div class="line" data-id="${l.id}">
       <label class="full">Produit<select id="p${l.id}" data-k="prod">${opt(PRODS,l.prod)}</select></label>
       <label class="two">Nom du passager<input id="n${l.id}" data-k="pax" value="${esc(l.pax)}" placeholder="Ex. Jean-Pierre Mumbere" autocomplete="off"></label>
@@ -688,7 +731,7 @@ function updateSums(){
 }
 function fillForm(){
   $('num').value=S.num; $('date').value=S.date; $('cur').value=S.cur; $('val').value=S.val;
-  $('cName').value=S.cName; $('cComp').value=S.cComp; $('cTel').value=S.cTel;
+  $('cName').value=S.cName; $('cComp').value=S.cComp; $('cTel').value=S.cTel; $('objet').value=S.objet||'';
   $('paid').value=S.paid; $('mode').value=S.mode; $('useSig').checked = S.sign !== false;
   if(!S.mark) S.mark = markDefault(); $('markW').value = S.mark.w; $('markCtl').hidden = S.sign===false;
   $('aName').value=agency.name; $('aAddr').value=agency.addr; $('aTel').value=agency.tel; $('aRccm').value=agency.rccm; $('aIdn').value=agency.idn; $('aMail').value=agency.mail;
@@ -711,7 +754,7 @@ function updateEditBanner(){
   else b.hidden = true;
 }
 
-const simple = {num:'num', date:'date', cur:'cur', val:'val', cName:'cName', cComp:'cComp', cTel:'cTel', paid:'paid', mode:'mode'};
+const simple = {num:'num', date:'date', cur:'cur', val:'val', cName:'cName', cComp:'cComp', cTel:'cTel', objet:'objet', paid:'paid', mode:'mode'};
 Object.entries(simple).forEach(([k,id])=>{
   $(id).addEventListener('input', ()=>{ S[k] = $(id).value; if(k==='cur') updateSums(); renderDoc(); });
 });
@@ -763,6 +806,13 @@ Object.entries(agMap).forEach(([id,k])=>{
 $('lines').addEventListener('input', e=>{
   const box = e.target.closest('[data-id]'); if(!box) return;
   const l = S.lines.find(x=>x.id==box.dataset.id); if(!l) return;
+  const ak = e.target.dataset.a;
+  if(ak){
+    const row = e.target.closest('[data-aid]'), a = l.axes.find(x=>x.id==row.dataset.aid); if(!a) return;
+    a[ak] = e.target.value;
+    if((ak==='from'||ak==='to') && a.from && a.to && a.to>=a.from){ a.days = Math.round((new Date(a.to)-new Date(a.from))/864e5)+1; $('ad'+a.id).value = a.days; }
+    updateSums(); renderDoc(); return;
+  }
   const tk = e.target.dataset.t;
   if(tk){
     const row = e.target.closest('[data-tid]'), t = l.trips.find(x=>x.id==row.dataset.tid); if(!t) return;
@@ -772,12 +822,18 @@ $('lines').addEventListener('input', e=>{
   }
   const k = e.target.dataset.k; if(!k) return;
   l[k] = e.target.type==='checkbox' ? e.target.checked : e.target.value;
-  if(k==='prod'){ if(l.prod==='Billet d\'avion' && !l.cls) l.cls='Économique'; if(l.prod!=='Billet d\'avion'){ l.x=false; if(l.trips){ l.det=l.trips.filter(t=>t.from||t.to).map(tripText).join(' ; '); l.qty=1; l.pu=l.trips.reduce((a,t)=>a+(t.x?0:Number(t.pu)||0),0); delete l.trips; delete l.pax; } } else if(!l.trips){ l.pax=''; l.trips=[newTrip('','',(Number(l.qty)||0)*(Number(l.pu)||0))]; l.x=false; } renderLines(); }
+  if(k==='prod'){ if(l.prod!=='Location véhicule' && l.axes){ l.det=l.axes.map(a=>a.axe).filter(Boolean).join(' ; '); l.qty=1; l.pu=l.axes.reduce((n,a)=>n+axeTot(a),0); delete l.axes; delete l.etape; } else if(l.prod==='Location véhicule' && !l.axes){ l.axes=[newAxe()]; l.etape=''; } if(l.prod==='Billet d\'avion' && !l.cls) l.cls='Économique'; if(l.prod!=='Billet d\'avion'){ l.x=false; if(l.trips){ l.det=l.trips.filter(t=>t.from||t.to).map(tripText).join(' ; '); l.qty=1; l.pu=l.trips.reduce((a,t)=>a+(t.x?0:Number(t.pu)||0),0); delete l.trips; delete l.pax; } } else if(!l.trips){ l.pax=''; l.trips=[newTrip('','',(Number(l.qty)||0)*(Number(l.pu)||0))]; l.x=false; } renderLines(); }
   else if(k==='x'){ box.classList.toggle('cancel', l.x); updateSums(); }
   else updateSums();
   renderDoc();
 });
 $('lines').addEventListener('click', e=>{
+  const aadd = e.target.dataset.aadd, adel = e.target.dataset.adel;
+  if(aadd){
+    const l = S.lines.find(x=>x.id==aadd), p = l.axes[l.axes.length-1];
+    const a = newAxe(p?p.pu:0, p&&p.to ? addDays(p.to,1) : ''); l.axes.push(a); renderLines(); renderDoc(); $('ax'+a.id).focus(); return;
+  }
+  if(adel){ S.lines.forEach(l=>{ if(l.axes) l.axes = l.axes.filter(a=>a.id!=adel); }); renderLines(); renderDoc(); return; }
   const add = e.target.dataset.tadd, tdel = e.target.dataset.tdel;
   if(add){
     const l = S.lines.find(x=>x.id==add), p = l.trips[l.trips.length-1];
@@ -886,7 +942,7 @@ function renderHist(){
 function openHist(i){
   const d = store.get('gt_hist', [])[i]; if(!d) return;
   S = JSON.parse(JSON.stringify(d.data)); S.example=false; if(S.sign===undefined) S.sign=true; if(!S.mark) S.mark=markDefault();
-  S.lines.concat(S.pens, ...S.lines.map(l=>l.trips||[])).forEach(x=>{ uid = Math.max(uid, x.id+1); });
+  S.lines.concat(S.pens, ...S.lines.map(l=>l.trips||[]), ...S.lines.map(l=>l.axes||[])).forEach(x=>{ uid = Math.max(uid, x.id+1); });
   fillForm(); window.scrollTo({top:0, behavior:'smooth'}); toast(`${d.num} ouvert pour modification`);
 }
 $('histBody').addEventListener('click', e=>{
@@ -1233,7 +1289,7 @@ if(document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
   var cfg=function(){var c=rawGet(CFG,null);return c&&c.url&&c.code?c:null};
   var key=function(r){return ENT+"|"+r.type+"|"+r.num};
   function lines(rec){
-    return (rec.data.lines||[]).map(function(l){ if(hasTrips(l)) return l.prod+(l.pax?" : "+l.pax:"")+"\n"+l.trips.map(function(t){ return "  - "+tripText(t)+" a "+(t.pu||0)+(t.x?" (annulé)":""); }).join("\n"); return l.prod+(l.det?" : "+l.det:"")+" x"+l.qty+" a "+l.pu+(l.x?" (annulé)":""); }).join("\n");
+    return (rec.data.lines||[]).map(function(l){ if(hasAxes(l)) return l.prod+(l.etape?" : "+l.etape:"")+" ("+infoVeh(l)+")"+"\n"+l.axes.map(function(a){ return "  - "+a.axe+", "+a.days+" j, "+periode(a.from,a.to)+", "+(a.pu||0)+"/j"; }).join("\n"); if(hasTrips(l)) return l.prod+(l.pax?" : "+l.pax:"")+"\n"+l.trips.map(function(t){ return "  - "+tripText(t)+" a "+(t.pu||0)+(t.x?" (annulé)":""); }).join("\n"); return l.prod+(l.det?" : "+l.det:"")+" x"+l.qty+" a "+l.pu+(l.x?" (annulé)":""); }).join("\n");
   }
   function row(rec){
     var t={}; try{ t=totalsOf(rec.data); }catch(e){}
