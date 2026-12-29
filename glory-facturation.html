@@ -505,10 +505,10 @@ function enLettres(amount, cur){
 /* ---------- calculs ---------- */
 const hasTrips = l => l.prod==='Billet d\'avion' && Array.isArray(l.trips);
 const lineTot = l => hasTrips(l) ? l.trips.reduce((a,t)=>a+(t.x?0:Number(t.pu)||0),0) : (l.x ? 0 : (Number(l.qty)||0)*(Number(l.pu)||0));
-const newTrip = (from, to, pu) => ({id:uid++, from:from||'', to:to||'', date:'', ar:false, pu:pu||0, x:false});
+const newTrip = (from, to, pu) => ({id:uid++, from:from||'', to:to||'', air:'', date:'', ar:false, pu:pu||0, x:false});
 const newBillet = () => ({id:uid++, prod:'Billet d\'avion', det:'', cls:'Économique', qty:1, pu:0, x:false, pax:'', trips:[newTrip()]});
 const tripRoute = t => (t.from||'Départ') + (t.ar?' ⇄ ':' → ') + (t.to||'Destination');
-const tripText = t => tripRoute(t) + (t.ar?', aller-retour':', aller simple') + (t.date?', '+fdate(t.date):'');
+const tripText = t => tripRoute(t) + (t.ar?', aller-retour':', aller simple') + (t.air?', '+t.air:'') + (t.date?', '+fdate(t.date):'');
 const cancelledCount = l => hasTrips(l) ? l.trips.filter(t=>t.x).length : (l.x?1:0);
 function totalsOf(D){
   const sub = D.lines.reduce((a,l)=>a+lineTot(l),0);
@@ -561,7 +561,7 @@ function renderDoc(){
     l.trips.map(t=>`
     <tr class="${t.x?'x':''}">
       <td></td>
-      <td><div class="strike">${esc(tripRoute(t))}${t.x?'<span class="xtag">ANNULÉ</span>':''}</div><div class="dd">${t.ar?'Aller-retour':'Aller simple'}${t.date?' · '+fdate(t.date):''}</div></td>
+      <td><div class="strike">${esc(tripRoute(t))}${t.x?'<span class="xtag">ANNULÉ</span>':''}</div><div class="dd">${t.ar?'Aller-retour':'Aller simple'}${t.air?' · <b>'+esc(t.air)+'</b>':''}${t.date?' · '+fdate(t.date):''}</div></td>
       <td class="c"><span class="cls ${l.cls==='Business'?'bus':''}">${esc(l.cls||'Économique')}</span></td>
       <td class="c strike">1</td>
       <td class="r strike">${money(t.pu,cur)}</td>
@@ -639,8 +639,9 @@ const opt = (arr, v) => arr.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</op
 
 function renderLines(){
   const cities = ['Kinshasa','Kisangani','Bunia','Beni','Butembo','Goma','Isiro','Lubumbashi','Bukavu','Kindu','Mbandaka','Kananga','Mbuji-Mayi','Kalemie','Entebbe'];
+  const airs = `<datalist id="airs">${['CAA','Air Congo','Ituri Airline','Air Kasaï','Dakota','Busybee','Mont Gabaon'].map(c=>`<option value="${c}">`).join('')}</datalist>`;
   const list = `<datalist id="cities">${cities.map(c=>`<option value="${c}">`).join('')}</datalist>`;
-  $('lines').innerHTML = list + S.lines.map(l=>{
+  $('lines').innerHTML = list + airs + S.lines.map(l=>{
     if(hasTrips(l)) return `<div class="line" data-id="${l.id}">
       <label class="full">Produit<select id="p${l.id}" data-k="prod">${opt(PRODS,l.prod)}</select></label>
       <label class="two">Nom du passager<input id="n${l.id}" data-k="pax" value="${esc(l.pax)}" placeholder="Ex. Jean-Pierre Mumbere" autocomplete="off"></label>
@@ -651,6 +652,7 @@ function renderLines(){
         <label>À<input id="tt${t.id}" data-t="to" list="cities" value="${esc(t.to)}" placeholder="Ex. Kisangani"></label>
         <label>Type<select id="ta${t.id}" data-t="ar"><option value="">Aller simple</option><option value="1" ${t.ar?'selected':''}>Aller-retour</option></select></label>
         <label>Prix<input id="tp${t.id}" data-t="pu" type="number" inputmode="decimal" min="0" step="0.01" value="${t.pu||''}" placeholder="0"></label>
+        <label class="full">Compagnie d'aviation<input id="tc${t.id}" data-t="air" list="airs" value="${esc(t.air||'')}" placeholder="Ex. CAA, Ituri Airline" autocomplete="off"></label>
         <label class="full">Date du voyage (facultatif)<input id="td${t.id}" data-t="date" type="date" value="${esc(t.date)}"></label>
         <div class="foot"><label class="chk"><input id="tx${t.id}" type="checkbox" data-t="x" ${t.x?'checked':''}> Billet annulé</label>
         ${l.trips.length>1?`<button type="button" class="btn del" data-tdel="${t.id}">Retirer ce trajet</button>`:''}</div>
@@ -779,7 +781,7 @@ $('lines').addEventListener('click', e=>{
   const add = e.target.dataset.tadd, tdel = e.target.dataset.tdel;
   if(add){
     const l = S.lines.find(x=>x.id==add), p = l.trips[l.trips.length-1];
-    const t = newTrip(p ? (p.ar ? p.from : p.to) : ''); l.trips.push(t);
+    const t = newTrip(p ? (p.ar ? p.from : p.to) : ''); if(p) t.air = p.air||''; l.trips.push(t);
     renderLines(); renderDoc(); $((t.from?'tt':'tf')+t.id).focus(); return;
   }
   if(tdel){ S.lines.forEach(l=>{ if(l.trips) l.trips = l.trips.filter(t=>t.id!=tdel); }); renderLines(); renderDoc(); return; }
