@@ -1103,12 +1103,16 @@ async function buildPages(src){
     host.innerHTML=''; host.appendChild(node);
     const oneMax = (1123 - 10 - 8) - fc.height*794/fc.width;
     if(node.scrollHeight > oneMax) node.classList.add('compact');
+    let W = 794;
+    for(const w of [680,700,720,740,760,780]){ node.style.width = w+'px'; if(node.scrollHeight*794/w <= oneMax){ W = w; break; } }
+    node.style.width = W+'px';
+    const z = 794/W;
     const top = node.getBoundingClientRect().top, H = node.scrollHeight;
     const brk = new Set([H]);
     node.querySelectorAll('.in > *, tr, .rbox').forEach(el=>{ const r=el.getBoundingClientRect(); brk.add(Math.round(r.top-top)); brk.add(Math.round(r.bottom-top)); });
     const breaks = [...brk].filter(v=>v>0 && v<=H).sort((a,b)=>a-b);
     const cc = await snap(node);
-    const k = cc.width/794;                       // pixels du rendu par px CSS
+    const k = cc.width/W;                         // pixels du rendu par px CSS
     const PW = 794*SC, PH = 1123*SC, BAND = 10*SC, TOPN = 26*SC, GAP = 8*SC;
     const fh = Math.round(fc.height * PW / fc.width);
     const avail1 = (PH - BAND - fh - GAP)/SC;    // place sur une page avec la barre du bas
@@ -1122,9 +1126,9 @@ async function buildPages(src){
     };
     const pages = [];
     if(H <= avail1*1.45){
-      const s = Math.min(1, avail1/H);
+      const s = Math.min(1, avail1/(H*z));
       const {c,x,foot} = newPage();
-      const dw = PW*s, dh = H*SC*s;
+      const dw = PW*s, dh = H*z*SC*s;
       x.drawImage(cc, 0, 0, cc.width, H*k, (PW-dw)/2, BAND, dw, dh);
       foot(); pages.push(c);
     } else {
@@ -1163,14 +1167,20 @@ async function asImage(src, title){
     $('modalBusy').hidden = true; $('modalImg').hidden = false; $('modalHint').hidden = false; $('modalTitle').textContent = title;
   }catch(e){ idle(); toast('Impossible de créer l\'image.'); }
 }
+async function makePdf(pages){
+  const pdf = await html2pdf().set({margin:0, html2canvas:{scale:1}, jsPDF:{unit:'px', format:[794,1123], orientation:'portrait', hotfixes:['px_scaling']}}).from('<div></div>','string').toPdf().get('pdf');
+  while(pdf.internal.getNumberOfPages() > 1) pdf.deletePage(pdf.internal.getNumberOfPages());
+  pages.forEach((p,i)=>{ if(i>0) pdf.addPage([794,1123],'portrait'); pdf.setPage(i+1); pdf.addImage(p.toDataURL('image/jpeg',0.93),'JPEG',0,0,794,1123); });
+  return pdf;
+}
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+let printFile = null;
 async function asPdf(src, name){
   if(!needLib()) return;
   busy('Création du PDF…');
   try{
     const pages = await buildPages(src);
-    const pdf = await html2pdf().set({margin:0, html2canvas:{scale:1}, jsPDF:{unit:'px', format:[794,1123], orientation:'portrait', hotfixes:['px_scaling']}}).from('<div></div>','string').toPdf().get('pdf');
-    while(pdf.internal.getNumberOfPages() > 1) pdf.deletePage(pdf.internal.getNumberOfPages());
-    pages.forEach((p,i)=>{ if(i>0) pdf.addPage([794,1123],'portrait'); pdf.setPage(i+1); pdf.addImage(p.toDataURL('image/jpeg',0.93),'JPEG',0,0,794,1123); });
+    const pdf = await makePdf(pages);
     pdf.save(name+'.pdf'); idle();
   }catch(e){ idle(); toast('Le téléchargement a été bloqué ici. Utilisez « Image pour WhatsApp ».'); }
 }
@@ -1181,7 +1191,12 @@ async function doPrint(src){
     const pages = await buildPages(src);
     const host = $('printHost'); host.innerHTML='';
     for(const p of pages){ const d=document.createElement('div'); d.className='pg'; const im=new Image(); im.src = await toUrl(p); d.appendChild(im); host.appendChild(d); }
-    $('modalBusy').hidden = true; $('modalTitle').textContent = `Prêt : ${pages.length} page${pages.length>1?'s':''}`; $('modalPrint').hidden = false;
+    printFile = null;
+    if(IOS && navigator.canShare){
+      const file = new File([(await makePdf(pages)).output('blob')], (src==='doc'?invName():repName())+'.pdf', {type:'application/pdf'});
+      if(navigator.canShare({files:[file]})) printFile = file;
+    }
+    $('modalBusy').hidden = true; $('modalTitle').textContent = `Prêt : ${pages.length} page${pages.length>1?'s':''}` + (printFile?' · appuyez sur Imprimer, puis choisissez « Imprimer » dans le menu':''); $('modalPrint').hidden = false;
   }catch(e){ idle(); toast('Impossible de préparer l\'impression.'); }
 }
 const invName = () => `${S.num}_${safe(S.cName||'client')}`;
@@ -1193,7 +1208,10 @@ $('rImg').onclick = ()=>asImage('rdoc', 'Rapport des ventes');
 $('rPdf').onclick = ()=>asPdf('rdoc', repName());
 $('rPrint').onclick = ()=>doPrint('rdoc');
 $('modalClose').onclick = idle;
-$('modalPrint').onclick = ()=>{ try{ window.print(); }catch(e){} };
+$('modalPrint').onclick = ()=>{
+  if(printFile){ navigator.share({files:[printFile]}).catch(e=>{ if(e.name!=='AbortError') toast('Partage impossible. Utilisez « Télécharger le PDF ».'); }); return; }
+  try{ window.print(); }catch(e){}
+};
 $('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && $('modalBusy').hidden) idle(); });
 
 /* ---------- démarrage ---------- */
